@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>Woodway Intervals</title>
+<style>
+  :root{
+    --bg:#0d1117; --card:#161b22; --line:#30363d; --txt:#e6edf3; --mut:#8b949e;
+    --work:#f0883e; --rest:#3fb950; --warm:#58a6ff; --bad:#f85149; --acc:#58a6ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{padding:env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 12px)}
+  h1{font-size:20px;margin:12px 0 8px}
+  h2{font-size:15px;margin:0 0 10px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  .tablewrap{overflow-x:auto}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  label{display:block;font-size:13px;color:var(--mut)}
+  input,select{width:100%;margin-top:4px;padding:10px;border-radius:8px;border:1px solid var(--line);background:#0d1117;color:var(--txt);font-size:16px}
+  button{border:0;border-radius:10px;padding:12px 14px;font-size:16px;font-weight:600;background:#21262d;color:var(--txt);cursor:pointer}
+  button.primary{background:var(--acc);color:#04111f}
+  button.go{background:var(--rest);color:#04140a;width:100%;font-size:20px;padding:16px}
+  button.warn{background:var(--bad);color:#fff}
+  button:disabled{opacity:.45}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:6px 10px;border-radius:99px;background:#21262d;color:var(--mut)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+  .on .dot{background:var(--rest)} .on{color:var(--txt)}
+  .hidden{display:none!important}
+  .muted{color:var(--mut);font-size:13px}
+  .seglist{font-size:13px;color:var(--mut);margin-top:8px;max-height:120px;overflow:auto}
+  /* run view */
+  #run{text-align:center}
+  .phase{font-size:22px;font-weight:700;margin-top:6px}
+  .big{font-size:min(26vw,140px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1;margin:6px 0}
+  .target{font-size:18px;color:var(--mut)}
+  .target b{color:var(--txt)}
+  .bar{height:10px;background:#21262d;border-radius:99px;overflow:hidden;margin:12px 0}
+  .bar>div{height:100%;width:0;background:var(--acc);transition:width .25s linear}
+  .metric{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 6px}
+  .metric .v{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+  .metric .k{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+  .delta{font-size:13px;margin-top:2px}
+  .t-work{color:var(--work)} .t-rest{color:var(--rest)} .t-warmup,.t-cooldown{color:var(--warm)}
+  table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+  th,td{padding:7px 3px;border-bottom:1px solid var(--line);text-align:right}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--mut);font-weight:600}
+</style>
+</head>
+<body>
+
+<h1>Woodway Intervals</h1>
+
+<div class="row" id="statusRow">
+  <span class="pill" id="tmPill"><span class="dot"></span><span id="tmText">Treadmill: not connected</span></span>
+  <span class="pill" id="hrPill"><span class="dot"></span><span id="hrText">HR: –</span></span>
+</div>
+
+<!-- SETUP -->
+<section id="setup">
+  <div class="card">
+    <h2>Connect</h2>
+    <div class="row">
+      <button class="primary" id="btnTm">Connect treadmill</button>
+      <button id="btnHr">Connect HR strap</button>
+      <button id="btnDemo">Demo mode</button>
+    </div>
+    <p class="muted" id="btHint"></p>
+  </div>
+
+  <div class="card">
+    <h2>Session</h2>
+    <label>Preset
+      <select id="preset">
+        <option value="">Custom</option>
+        <option value="4x4">4 × 4 min (3 min rest)</option>
+        <option value="6x1k">6 × 1 km (90 s rest)</option>
+        <option value="10x400">10 × 400 m (60 s rest)</option>
+        <option value="15x30">15 × 30/30 s</option>
+        <option value="hills">8 × 2 min hill (8 %)</option>
+        <option value="ladder">6 × 2 min hill ladder (5 → 10 %)</option>
+      </select>
+    </label>
+
+    <div class="grid" style="margin-top:10px">
+      <label>Warm-up (min)<input id="warmup" type="number" min="0" step="1" inputmode="numeric"></label>
+      <label>Warm-up speed (km/h)<input id="warmSpeed" type="number" min="0" step="0.1" inputmode="decimal"></label>
+      <label>Reps<input id="reps" type="number" min="1" step="1" inputmode="numeric"></label>
+      <label>Work by
+        <select id="workMode"><option value="time">Time</option><option value="dist">Distance</option></select>
+      </label>
+      <label id="lblWorkTime">Work time (m:ss)<input id="workTime" type="text" inputmode="numeric" placeholder="4:00"></label>
+      <label id="lblWorkDist" class="hidden">Work distance (m)<input id="workDist" type="number" min="50" step="50" inputmode="numeric"></label>
+      <label>Rest time (m:ss)<input id="restTime" type="text" inputmode="numeric" placeholder="3:00"></label>
+      <label>Work speed (km/h)<input id="workSpeed" type="number" min="0" step="0.1" inputmode="decimal"></label>
+      <label>Work incline (%)<input id="workIncline" type="number" step="0.5" inputmode="decimal"></label>
+      <label>Incline change per rep (%)<input id="inclStep" type="number" step="0.5" inputmode="decimal"></label>
+      <label>Rest speed (km/h)<input id="restSpeed" type="number" min="0" step="0.1" inputmode="decimal"></label>
+      <label>Rest incline (%)<input id="restIncline" type="number" step="0.5" inputmode="decimal"></label>
+      <label>Cool-down (min)<input id="cooldown" type="number" min="0" step="1" inputmode="numeric"></label>
+    </div>
+
+    <div class="row" style="margin-top:12px">
+      <label style="flex:1"><input type="checkbox" id="voice" style="width:auto"> Voice cues</label>
+      <label style="flex:1"><input type="checkbox" id="beeps" style="width:auto" checked> Beeps</label>
+    </div>
+
+    <div class="seglist" id="summaryLine"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="btnShare">Share session link</button>
+    </div>
+  </div>
+
+  <button class="go" id="btnStart">Start</button>
+  <p class="muted">Set speed and incline on the Woodway console. The app reads live data and shows the target. Everyone opening the same share link runs the same session.</p>
+</section>
+
+<!-- RUN -->
+<section id="run" class="hidden">
+  <div class="phase" id="phase">–</div>
+  <div class="big" id="big">0:00</div>
+  <div class="target" id="target"></div>
+  <div class="bar"><div id="bar"></div></div>
+
+  <div class="grid3">
+    <div class="metric"><div class="v" id="mSpeed">–</div><div class="k">km/h</div><div class="delta" id="dSpeed"></div></div>
+    <div class="metric"><div class="v" id="mPace">–</div><div class="k">min/km</div></div>
+    <div class="metric"><div class="v" id="mIncl">–</div><div class="k">incline %</div><div class="delta" id="dIncl"></div></div>
+    <div class="metric"><div class="v" id="mHr">–</div><div class="k">HR</div></div>
+    <div class="metric"><div class="v" id="mSegDist">0</div><div class="k">seg m</div></div>
+    <div class="metric"><div class="v" id="mDist">0.00</div><div class="k">total km</div></div>
+    <div class="metric"><div class="v" id="mSegIncl">–</div><div class="k">seg avg %</div></div>
+    <div class="metric"><div class="v" id="mSegClimb">0</div><div class="k">seg climb m</div></div>
+    <div class="metric"><div class="v" id="mClimb">0</div><div class="k">total climb m</div></div>
+  </div>
+
+  <p class="muted" id="next" style="margin:12px 0"></p>
+  <p class="muted" id="elapsed"></p>
+
+  <div class="grid3" style="margin-top:8px">
+    <button id="btnPause">Pause</button>
+    <button id="btnSkip">Skip</button>
+    <button class="warn" id="btnStop">Stop</button>
+  </div>
+</section>
+
+<!-- SUMMARY -->
+<section id="summary" class="hidden">
+  <div class="card">
+    <h2>Summary</h2>
+    <div id="sumTotals" class="muted" style="margin-bottom:8px"></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Rep</th><th>Time</th><th>m</th><th>km/h</th><th>Pace</th><th>Incl %</th><th>Climb m</th><th>HR avg/max</th></tr></thead>
+      <tbody id="sumBody"></tbody>
+    </table></div>
+  </div>
+  <div class="row">
+    <button id="btnCsv">Download CSV</button>
+    <button class="primary" id="btnBack">New session</button>
+  </div>
+</section>
+
+<script>
+'use strict';
+/* ---------- Bluetooth UUIDs (Bluetooth SIG, 16-bit) ---------- */
+const FTMS_SERVICE = 0x1826, TREADMILL_DATA = 0x2acd;
+const HR_SERVICE = 0x180d, HR_MEASUREMENT = 0x2a37;
+
+const $ = id => document.getElementById(id);
+const live = { speed: null, incline: null, hr: null, hrStrap: null, distance: null, lastUpdate: 0 };
+let tmDevice = null, hrDevice = null, demo = false, demoTimer = null;
+
+/* ---------- FTMS Treadmill Data parser (0x2ACD) ---------- */
+function parseTreadmillData(dv) {
+  let o = 0; const n = dv.byteLength;
+  const has = k => o + k <= n;
+  if (!has(2)) return {};
+  const f = dv.getUint16(o, true); o += 2;
+  const d = {};
+  // Bit 0 = "More Data": speed is present when the bit is 0
+  if (!(f & 0x0001) && has(2)) { d.speed = dv.getUint16(o, true) / 100; o += 2; }
+  if (f & 0x0002) { if (has(2)) d.avgSpeed = dv.getUint16(o, true) / 100; o += 2; }
+  if (f & 0x0004) { if (has(3)) d.distance = dv.getUint16(o, true) | (dv.getUint8(o + 2) << 16); o += 3; }
+  if (f & 0x0008) { if (has(4)) { d.incline = dv.getInt16(o, true) / 10; d.ramp = dv.getInt16(o + 2, true) / 10; } o += 4; }
+  if (f & 0x0010) { if (has(4)) d.elevGain = dv.getUint16(o, true) / 10; o += 4; }
+  if (f & 0x0020) o += 1;            // instantaneous pace
+  if (f & 0x0040) o += 1;            // average pace
+  if (f & 0x0080) { if (has(5)) d.kcal = dv.getUint16(o, true); o += 5; }
+  if (f & 0x0100) { if (has(1)) d.hr = dv.getUint8(o); o += 1; }
+  if (f & 0x0200) o += 1;            // METs
+  if (f & 0x0400) { if (has(2)) d.elapsed = dv.getUint16(o, true); o += 2; }
+  if (f & 0x0800) o += 2;            // remaining time
+  if (f & 0x1000) { if (has(4)) d.power = dv.getInt16(o + 2, true); o += 4; }
+  return d;
+}
+function parseHr(dv) {
+  const f = dv.getUint8(0);
+  return (f & 1) ? dv.getUint16(1, true) : dv.getUint8(1);
+}
+
+/* ---------- Connect ---------- */
+function btSupported() {
+  if (!navigator.bluetooth) {
+    $('btHint').textContent = /iPhone|iPad/.test(navigator.userAgent)
+      ? 'Safari on iPhone has no Web Bluetooth. Open this page in the Bluefy browser instead.'
+      : 'This browser has no Web Bluetooth. Use Chrome on Android or desktop.';
+    return false;
+  }
+  return true;
+}
+async function connectTreadmill() {
+  if (!btSupported()) return;
+  try {
+    tmDevice = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [FTMS_SERVICE] }, { namePrefix: 'Woodway' }],
+      optionalServices: [FTMS_SERVICE, HR_SERVICE]
+    });
+    tmDevice.addEventListener('gattserverdisconnected', onTmDisconnect);
+    await startTreadmill();
+  } catch (e) { if (e.name !== 'NotFoundError') setTm(false, 'Treadmill: ' + e.message); }
+}
+async function startTreadmill() {
+  setTm(false, 'Treadmill: connecting…');
+  const server = await tmDevice.gatt.connect();
+  const svc = await server.getPrimaryService(FTMS_SERVICE);
+  const ch = await svc.getCharacteristic(TREADMILL_DATA);
+  ch.addEventListener('characteristicvaluechanged', ev => {
+    const d = parseTreadmillData(ev.target.value);
+    if (d.speed != null) live.speed = d.speed;
+    if (d.incline != null) live.incline = d.incline;
+    if (d.distance != null) live.distance = d.distance;
+    if (d.hr) live.hr = d.hr;
+    live.lastUpdate = performance.now();
+  });
+  await ch.startNotifications();
+  setTm(true, 'Treadmill: ' + (tmDevice.name || 'connected'));
+}
+async function onTmDisconnect() {
+  setTm(false, 'Treadmill: reconnecting…');
+  for (let i = 0; i < 5; i++) {
+    try { await startTreadmill(); return; } catch (e) { await new Promise(r => setTimeout(r, 1500)); }
+  }
+  setTm(false, 'Treadmill: disconnected');
+}
+async function connectHr() {
+  if (!btSupported()) return;
+  try {
+    hrDevice = await navigator.bluetooth.requestDevice({ filters: [{ services: [HR_SERVICE] }] });
+    const server = await hrDevice.gatt.connect();
+    const ch = await (await server.getPrimaryService(HR_SERVICE)).getCharacteristic(HR_MEASUREMENT);
+    ch.addEventListener('characteristicvaluechanged', ev => { live.hrStrap = parseHr(ev.target.value); });
+    await ch.startNotifications();
+    setHr(true, 'HR: ' + (hrDevice.name || 'strap'));
+    hrDevice.addEventListener('gattserverdisconnected', () => { live.hrStrap = null; setHr(false, 'HR: disconnected'); });
+  } catch (e) { if (e.name !== 'NotFoundError') setHr(false, 'HR: ' + e.message); }
+}
+function setTm(on, txt) { $('tmPill').classList.toggle('on', on); $('tmText').textContent = txt; }
+function setHr(on, txt) { $('hrPill').classList.toggle('on', on); $('hrText').textContent = txt; }
+
+/* ---------- Demo mode (simulated treadmill) ---------- */
+function toggleDemo() {
+  demo = !demo;
+  clearInterval(demoTimer);
+  if (demo) {
+    live.speed = 0; live.incline = 0; live.hr = 70;
+    demoTimer = setInterval(() => {
+      const seg = run && run.segs[run.i];
+      const ts = seg ? seg.speed : 0, ti = seg ? seg.incline : 0;
+      live.speed += (ts - live.speed) * 0.3 + (Math.random() - .5) * 0.1;
+      live.speed = Math.max(0, live.speed);
+      live.incline += (ti - live.incline) * 0.3;
+      const thr = 70 + live.speed * 7 + live.incline * 3;
+      live.hr += (thr - live.hr) * 0.08;
+      live.lastUpdate = performance.now();
+    }, 1000);
+    setTm(true, 'Treadmill: DEMO');
+  } else setTm(false, 'Treadmill: not connected');
+  $('btnDemo').textContent = demo ? 'Stop demo' : 'Demo mode';
+}
+
+/* ---------- Session program ---------- */
+const PRESETS = {
+  '4x4':   { warmup: 10, warmSpeed: 9,  reps: 4,  workMode: 'time', workTime: 240, workDist: 1000, restTime: 180, workSpeed: 14, workIncline: 1, restSpeed: 7, restIncline: 1, cooldown: 5 },
+  '6x1k':  { warmup: 10, warmSpeed: 9,  reps: 6,  workMode: 'dist', workTime: 240, workDist: 1000, restTime: 90,  workSpeed: 16, workIncline: 1, restSpeed: 6, restIncline: 1, cooldown: 5 },
+  '10x400':{ warmup: 10, warmSpeed: 9,  reps: 10, workMode: 'dist', workTime: 90,  workDist: 400,  restTime: 60,  workSpeed: 18, workIncline: 1, restSpeed: 6, restIncline: 1, cooldown: 5 },
+  '15x30': { warmup: 10, warmSpeed: 9,  reps: 15, workMode: 'time', workTime: 30,  workDist: 200,  restTime: 30,  workSpeed: 17, workIncline: 1, restSpeed: 8, restIncline: 1, cooldown: 5 },
+  'ladder':{ warmup: 10, warmSpeed: 9,  reps: 6,  workMode: 'time', workTime: 120, workDist: 400,  restTime: 90,  workSpeed: 11, workIncline: 5, inclStep: 1, restSpeed: 6, restIncline: 1, cooldown: 5 },
+  'hills': { warmup: 10, warmSpeed: 9,  reps: 8,  workMode: 'time', workTime: 120, workDist: 400,  restTime: 90,  workSpeed: 11, workIncline: 8, inclStep: 0, restSpeed: 6, restIncline: 1, cooldown: 5 }
+};
+const NUM_FIELDS = ['warmup','warmSpeed','reps','workDist','workSpeed','workIncline','inclStep','restSpeed','restIncline','cooldown'];
+
+function parseMmss(s) {
+  s = String(s).trim();
+  if (s.includes(':')) { const [m, sec] = s.split(':'); return (+m || 0) * 60 + (+sec || 0); }
+  return +s || 0;
+}
+function mmss(t) {
+  t = Math.max(0, Math.round(t));
+  const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+}
+function readForm() {
+  const p = {};
+  NUM_FIELDS.forEach(k => p[k] = parseFloat($(k).value) || 0);
+  p.reps = Math.max(1, Math.round(p.reps));
+  p.workMode = $('workMode').value;
+  p.workTime = parseMmss($('workTime').value);
+  p.restTime = parseMmss($('restTime').value);
+  return p;
+}
+function writeForm(p) {
+  if (p.inclStep == null) p.inclStep = 0;
+  NUM_FIELDS.forEach(k => { if (p[k] != null) $(k).value = p[k]; });
+  $('workMode').value = p.workMode || 'time';
+  $('workTime').value = mmss(p.workTime || 0);
+  $('restTime').value = mmss(p.restTime || 0);
+  updateModeFields(); updateSummaryLine();
+}
+function buildSegments(p) {
+  const s = [];
+  if (p.warmup > 0) s.push({ type: 'warmup', label: 'Warm-up', mode: 'time', value: p.warmup * 60, speed: p.warmSpeed, incline: p.restIncline });
+  for (let i = 1; i <= p.reps; i++) {
+    s.push({ type: 'work', label: `Rep ${i} / ${p.reps}`, rep: i, mode: p.workMode,
+             value: p.workMode === 'time' ? p.workTime : p.workDist, speed: p.workSpeed,
+             incline: Math.round((p.workIncline + (i - 1) * p.inclStep) * 10) / 10 });
+    if (i < p.reps && p.restTime > 0) s.push({ type: 'rest', label: 'Rest', mode: 'time', value: p.restTime, speed: p.restSpeed, incline: p.restIncline });
+  }
+  if (p.cooldown > 0) s.push({ type: 'cooldown', label: 'Cool-down', mode: 'time', value: p.cooldown * 60, speed: p.warmSpeed, incline: p.restIncline });
+  return s;
+}
+function estDuration(segs) {
+  return segs.reduce((a, s) => a + (s.mode === 'time' ? s.value : s.value / 1000 / Math.max(s.speed, 1) * 3600), 0);
+}
+function updateModeFields() {
+  const dist = $('workMode').value === 'dist';
+  $('lblWorkTime').classList.toggle('hidden', dist);
+  $('lblWorkDist').classList.toggle('hidden', !dist);
+}
+function updateSummaryLine() {
+  const p = readForm(), segs = buildSegments(p);
+  const work = p.workMode === 'time' ? mmss(p.workTime) : p.workDist + ' m';
+  $('summaryLine').textContent =
+    `${p.reps} × ${work} @ ${p.workSpeed} km/h, ${p.inclStep ? p.workIncline + ' → ' + (Math.round((p.workIncline + (p.reps - 1) * p.inclStep) * 10) / 10) : p.workIncline} % · rest ${mmss(p.restTime)} · ≈ ${mmss(estDuration(segs))} total`;
+  try { localStorage.setItem('ww-program', JSON.stringify(p)); } catch (e) {}
+}
+function encodeProgram(p) { return btoa(JSON.stringify(p)).replace(/=+$/, ''); }
+function decodeProgram(s) { try { return JSON.parse(atob(s)); } catch (e) { return null; } }
+
+async function shareLink() {
+  const url = location.origin + location.pathname + '#p=' + encodeProgram(readForm());
+  try {
+    if (navigator.share) await navigator.share({ title: 'Woodway intervals', text: $('summaryLine').textContent, url });
+    else { await navigator.clipboard.writeText(url); alert('Link copied'); }
+  } catch (e) { /* user cancelled */ }
+}
+
+/* ---------- Audio / voice / wake lock ---------- */
+let actx = null;
+function beep(freq = 880, dur = 0.15) {
+  if (!$('beeps').checked) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(0.4, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
+    o.start(); o.stop(actx.currentTime + dur);
+  } catch (e) {}
+}
+function say(text) {
+  if (!$('voice').checked || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u);
+}
+let wakeLock = null;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (run && !run.done && document.visibilityState === 'visible') keepAwake(); });
+
+/* ---------- Run engine ---------- */
+let run = null, tickTimer = null;
+
+function startRun() {
+  const p = readForm(), segs = buildSegments(p);
+  if (!segs.length) return;
+  if (!tmDevice && !demo && !confirm('No treadmill connected. Start anyway (timer only)?')) return;
+  run = { p, segs, i: 0, segT: 0, segD: 0, totT: 0, totD: 0, totClimb: 0, inclEst: false, paused: false, done: false,
+          last: performance.now(), stats: [], cur: newStat(), lastBeep: null, samples: [] };
+  beep(660, 0.1); // unlocks audio on iOS / Android
+  keepAwake();
+  show('run'); announce();
+  tickTimer = setInterval(tick, 250);
+}
+function newStat() { return { t: 0, d: 0, hrSum: 0, hrN: 0, hrMax: 0, inclSum: 0, climb: 0, inclEst: false }; }
+// Actual incline from the treadmill; falls back to the target if the treadmill doesn't send it
+function inclineNow(seg) {
+  const fresh = demo || (performance.now() - live.lastUpdate < 5000);
+  if (fresh && live.incline != null) return { v: live.incline, est: false };
+  return { v: seg ? seg.incline : 0, est: true };
+}
+function hrNow() { return live.hrStrap || live.hr || null; }
+function segRemaining(seg) { return seg.mode === 'time' ? seg.value - run.segT : seg.value - run.segD; }
+
+function tick() {
+  const now = performance.now(), dt = (now - run.last) / 1000; run.last = now;
+  if (!run.paused && !run.done) {
+    const fresh = demo || (now - live.lastUpdate < 5000);
+    const v = fresh && live.speed ? live.speed : 0;             // km/h
+    const dd = v / 3.6 * dt;                                     // metres
+    run.segT += dt; run.segD += dd; run.totT += dt; run.totD += dd;
+    const st = run.cur; st.t += dt; st.d += dd;
+    const inc = inclineNow(run.segs[run.i]);
+    const g = inc.v / 100, up = g > 0 ? dd * g / Math.sqrt(1 + g * g) : 0;   // belt distance → vertical metres
+    st.inclSum += inc.v * dd; st.climb += up; run.totClimb += up;
+    if (inc.est && v > 0) { st.inclEst = true; run.inclEst = true; }
+    const hr = hrNow(); if (hr) { st.hrSum += hr * dt; st.hrN += dt; st.hrMax = Math.max(st.hrMax, hr); }
+    if (Math.floor(run.totT) !== run.samples.length) run.samples.push([Math.floor(run.totT), run.i, v.toFixed(2), inc.v.toFixed(1), inc.est ? 'target' : 'treadmill', hr ? Math.round(hr) : '', run.totD.toFixed(1), run.totClimb.toFixed(1)]);
+
+    const seg = run.segs[run.i], rem = segRemaining(seg);
+    if (seg.mode === 'time') {
+      const s = Math.ceil(rem);
+      if (s <= 3 && s >= 1 && s !== run.lastBeep) { beep(880, 0.12); run.lastBeep = s; }
+    } else {
+      const s = Math.ceil(rem / 100);
+      if (rem <= 100 && run.lastBeep !== 'd100') { beep(880, 0.12); run.lastBeep = 'd100'; }
+      if (s === 0) {}
+    }
+    if (rem <= 0) nextSegment();
+  }
+  render();
+}
+function nextSegment() {
+  const seg = run.segs[run.i];
+  run.stats.push({ seg, ...run.cur });
+  run.i++; run.segT = 0; run.segD = 0; run.cur = newStat(); run.lastBeep = null;
+  if (run.i >= run.segs.length) return finish();
+  beep(1200, 0.4); announce();
+}
+function announce() {
+  const s = run.segs[run.i];
+  const what = s.mode === 'time' ? mmss(s.value).replace(/^0:/, '') + (s.value < 60 ? ' seconds' : '') : s.value + ' metres';
+  say(`${s.label.replace('/', 'of')}. ${what}. ${s.speed} kilometres per hour, ${s.incline} percent.`);
+  if (navigator.vibrate) navigator.vibrate(s.type === 'work' ? [200, 100, 200] : 300);
+}
+function finish() {
+  run.done = true; clearInterval(tickTimer);
+  try { wakeLock && wakeLock.release(); } catch (e) {}
+  beep(1200, 0.6); say('Session complete.');
+  renderSummary(); show('summary');
+}
+function stopRun() {
+  if (!confirm('Stop session?')) return;
+  run.stats.push({ seg: run.segs[run.i], ...run.cur });
+  finish();
+}
+
+/* ---------- Rendering ---------- */
+function fmtPace(kmh) { return kmh > 0.5 ? mmss(3600 / kmh) : '–'; }
+function deltaHtml(actual, target, unit) {
+  if (actual == null || target == null) return '';
+  const d = actual - target;
+  if (Math.abs(d) < 0.15) return '<span style="color:var(--rest)">on target</span>';
+  return `<span style="color:${d < 0 ? 'var(--warm)' : 'var(--work)'}">${d > 0 ? '+' : ''}${d.toFixed(1)} ${unit}</span>`;
+}
+function render() {
+  const seg = run.segs[run.i]; if (!seg) return;
+  const rem = segRemaining(seg);
+  $('phase').textContent = seg.label + (run.paused ? ' · paused' : '');
+  $('phase').className = 'phase t-' + seg.type;
+  $('big').textContent = seg.mode === 'time' ? mmss(Math.ceil(rem)) : Math.max(0, Math.ceil(rem)) + ' m';
+  $('big').className = 'big t-' + seg.type;
+  $('target').innerHTML = `Target <b>${seg.speed} km/h</b> · <b>${seg.incline} %</b> · ${fmtPace(seg.speed)} /km`;
+  const frac = seg.mode === 'time' ? run.segT / seg.value : run.segD / seg.value;
+  $('bar').style.width = Math.min(100, frac * 100) + '%';
+  $('bar').style.background = getComputedStyle(document.documentElement).getPropertyValue(seg.type === 'work' ? '--work' : seg.type === 'rest' ? '--rest' : '--warm');
+
+  const v = live.speed;
+  $('mSpeed').textContent = v != null ? v.toFixed(1) : '–';
+  $('mPace').textContent = v != null ? fmtPace(v) : '–';
+  $('mIncl').textContent = live.incline != null ? live.incline.toFixed(1) : '–';
+  $('mHr').textContent = hrNow() ? Math.round(hrNow()) : '–';
+  $('mSegDist').textContent = Math.round(run.segD);
+  $('mDist').textContent = (run.totD / 1000).toFixed(2);
+  $('mSegIncl').textContent = run.cur.d > 1 ? (run.cur.inclSum / run.cur.d).toFixed(1) : '–';
+  $('mSegClimb').textContent = Math.round(run.cur.climb);
+  $('mClimb').textContent = Math.round(run.totClimb);
+  $('dSpeed').innerHTML = deltaHtml(v, seg.speed, 'km/h');
+  $('dIncl').innerHTML = deltaHtml(live.incline, seg.incline, '%');
+
+  const nx = run.segs[run.i + 1];
+  $('next').textContent = nx ? `Next: ${nx.label} · ${nx.mode === 'time' ? mmss(nx.value) : nx.value + ' m'} @ ${nx.speed} km/h, ${nx.incline} %` : 'Last segment';
+  $('elapsed').textContent = `Elapsed ${mmss(run.totT)} · est. remaining ${mmss(Math.max(0, estDuration(run.segs.slice(run.i)) - (seg.mode === 'time' ? run.segT : 0)))}`;
+  $('btnPause').textContent = run.paused ? 'Resume' : 'Pause';
+}
+function renderSummary() {
+  const rows = run.stats.filter(s => s.t > 1);
+  $('sumBody').innerHTML = rows.map(s => {
+    const kmh = s.t ? s.d / s.t * 3.6 : 0;
+    const hr = s.hrN ? `${Math.round(s.hrSum / s.hrN)} / ${s.hrMax}` : '–';
+    const name = s.seg.type === 'work' ? s.seg.rep : s.seg.type === 'rest' ? '<span class="muted">rest</span>' : `<span class="muted">${s.seg.type}</span>`;
+    return `<tr class="${s.seg.type === 'work' ? '' : 'muted'}"><td>${name}</td><td>${mmss(s.t)}</td><td>${Math.round(s.d)}</td><td>${kmh.toFixed(1)}</td><td>${fmtPace(kmh)}</td><td>${s.d > 1 ? (s.inclSum / s.d).toFixed(1) : '–'}${s.inclEst ? '*' : ''}</td><td>${Math.round(s.climb)}</td><td>${hr}</td></tr>`;
+  }).join('');
+  const work = rows.filter(s => s.seg.type === 'work');
+  const wt = work.reduce((a, s) => a + s.t, 0), wd = work.reduce((a, s) => a + s.d, 0);
+  const wc = work.reduce((a, s) => a + s.climb, 0);
+  $('sumTotals').textContent = `Total ${mmss(run.totT)} · ${(run.totD / 1000).toFixed(2)} km · climb ${Math.round(run.totClimb)} m (work ${Math.round(wc)} m)` +
+    (run.inclEst ? ' · * incline from target, treadmill sent none' : '') + ` · work avg ${(wt ? wd / wt * 3.6 : 0).toFixed(1)} km/h (${fmtPace(wt ? wd / wt * 3.6 : 0)} /km)`;
+}
+function downloadCsv() {
+  const head = 'second,segment,label,speed_kmh,incline_pct,incline_source,hr,distance_m,climb_m\n';
+  const body = run.samples.map(r => [r[0], r[1], run.segs[r[1]]?.label ?? '', ...r.slice(2)].join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([head + body], { type: 'text/csv' }));
+  a.download = `woodway-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`;
+  a.click();
+}
+function show(id) { ['setup', 'run', 'summary'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); }
+
+/* ---------- Wire up ---------- */
+$('btnTm').onclick = connectTreadmill;
+$('btnHr').onclick = connectHr;
+$('btnDemo').onclick = toggleDemo;
+$('btnStart').onclick = startRun;
+$('btnShare').onclick = shareLink;
+$('btnPause').onclick = () => { run.paused = !run.paused; render(); };
+$('btnSkip').onclick = () => nextSegment();
+$('btnStop').onclick = stopRun;
+$('btnBack').onclick = () => show('setup');
+$('btnCsv').onclick = downloadCsv;
+$('workMode').onchange = () => { updateModeFields(); updateSummaryLine(); $('preset').value = ''; };
+document.querySelectorAll('#setup input').forEach(el => el.addEventListener('input', () => { updateSummaryLine(); if (el.type !== 'checkbox') $('preset').value = ''; }));
+$('preset').onchange = e => { if (PRESETS[e.target.value]) writeForm(PRESETS[e.target.value]); };
+
+(function init() {
+  btSupported();
+  let p = null;
+  const m = location.hash.match(/p=([^&]+)/);
+  if (m) p = decodeProgram(m[1]);
+  if (!p) { try { p = JSON.parse(localStorage.getItem('ww-program')); } catch (e) {} }
+  writeForm(p || PRESETS['4x4']);
+  if (!p) $('preset').value = '4x4';
+})();
+</script>
+</body>
+</html>
